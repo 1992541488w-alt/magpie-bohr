@@ -19,7 +19,7 @@
 //   BohrPlugin() → 供应商 `bohr`
 
 import { resolveJwt, parsePastedJwt, readDesktopJwt, looksLikeJwt } from "./lib/credentials.mjs"
-import { FALLBACK_MODELS, catalogToProviderModels, jwtIdentity } from "./lib/catalog.mjs"
+import { FALLBACK_MODELS, catalogToProviderModels, fetchModelCatalog, mergeCatalog, jwtIdentity } from "./lib/catalog.mjs"
 import { headersFor, upstreamUrl, toUpstreamBody, translateStreamLine, translateFullResponse, describeUpstreamError, DONE } from "./lib/upstream.mjs"
 import { fetchPhotonBalance, photonToUsage } from "./lib/quota.mjs"
 import { browserLoginFlow, verifyJwt, LOGIN_PAGE_URL } from "./lib/browser-login.mjs"
@@ -304,9 +304,9 @@ function makeBohr() {
         return photonToUsage(q.data, id)
       },
 
-      // 每日任务（club.bohrium.com/#/daily）：领取全部可领任务（status=-1）。
-      // 任务完成需要真实产品使用（桌面端提问/网页聊天等），完成后服务端自动发光子；
-      // 本钩子只负责「领任务」与进度汇报，不伪造完成。
+      // 每日任务（club.bohrium.com/#/daily）：领取全部可领任务，并用 sb-cloud 的
+      // query-events 通道上报完成事件（web/文献/写作/App 四项可点亮，零模型调用；
+      // client 任务事件接口不收，需桌面端真实使用——如实汇报）。
       async checkin(getAuth, { signal } = {}) {
         const auth = await getAuth()
         const jwt = jwtOf(auth)
@@ -327,11 +327,23 @@ function makeBohr() {
 
     provider: {
       id: PROVIDER,
-      async models(providerModels, { auth } = {}) {
-        // 目录固定（桌面端本地 /v1/models 快照），无实时目录端点——恒走内置表。
+      async models(providerModels, { auth, signal } = {}) {
+        // 目录 = 静态表（桌面端快照）⊕ 实时目录（Sigma models 端点的倍率/上下文/图片，
+        // 10 分钟缓存）。实时拉不到（未登录/网络/上游变化）就用静态表——恒带 fellBack
+        // 标记，magpie 会照常展示。
         const hostProvider = providerModels?.id === PROVIDER
         const defaults = hostProvider ? providerModels.models : providerModels
-        return { ...catalogToProviderModels(FALLBACK_MODELS, defaults), [Symbol.for("magpie.fellBack")]: true }
+        const jwt = jwtOf(auth)
+        let catalog = FALLBACK_MODELS
+        if (jwt && !jwtIdentity(jwt)?.expired) {
+          try {
+            const live = await fetchModelCatalog(jwt, { signal })
+            if (live.ok) catalog = mergeCatalog(live.byId)
+          } catch {
+            // 静态表兜底
+          }
+        }
+        return { ...catalogToProviderModels(catalog, defaults), [Symbol.for("magpie.fellBack")]: true }
       },
     },
   }

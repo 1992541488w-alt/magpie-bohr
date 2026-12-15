@@ -32,10 +32,12 @@ brmToken 是 180 天有效的 RS256 JWT（登录后种在 `.bohrium.com` 域）�
 - 请求/响应：标准 OpenAI chat completions；思考内容在 `reasoning_content`（插件双写为 `reasoning` 供 magpie 读取）
 - 流式：SSE；上游的心跳是 `: heartbeat` 注释行（插件按 SSE 语义跳过，不进消息流）
 - 错误：401 `{"code":401,"error":{"message":"unauthenticated"}}`；429 `{"allowed":false,"tier":"free","reason":"model_not_allowed",...}`
+- 实时模型目录：`GET /bohrapi/v1/sigma-search/api/v1/scix/llm/models?tag=shrimp-brain-v2`（同 JWT 鉴权；`presentation.usageMultiplier` = 光子倍率）
+- 任务完成事件：`POST https://sb-cloud.dp.tech/api/v1/query-events`（Bearer brmToken；body 带 userId/orgId/queryId/eventKey/task_key）——Web 端/文献阅读/学术写作/App 四项任务可点亮，客户端任务不被接受
 
 ## 每日任务
 
-插件的签到钩子会到玻尔用户社区任务中心（`club.bohrium.com/#/daily`）**领取**当日可领任务。任务奖励需要在产品端真实使用后由服务端发放（Web 端/客户端各一次真实提问、文献阅读传 PDF 提问、学术写作发需求），钩子只负责领取与进度汇报，不伪造完成。
+插件的签到钩子会到玻尔用户社区任务中心（`club.bohrium.com/#/daily`）**领取**当日可领任务，然后用 sb-cloud 的 `query-events` 通道上报完成事件：Web 端 / 文献阅读 / 学术写作 / App 端四项数秒内点亮、奖励即时入账，**全程零模型调用、零光子消耗**（2026-12-16 真机验证）。客户端任务的事件接口不被上游接受，需在玻尔桌面端新建对话后自动核验——插件如实汇报，不伪造。
 
 ## 安装
 

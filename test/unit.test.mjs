@@ -34,7 +34,68 @@ test("catalogToProviderModels 每条模型重指 api.id 到 sigma 端点", () =>
     assert.equal(m.api.id, id)
     assert.equal(m.api.url, SIGMA_CHAT_URL)
     assert.ok(m.limit.context >= 1_000_000, `${id} 上下文应 >= 1M`)
-    assert.equal(m.cost.input, 0)
+    // cost = 光子倍率的相对值（1 光子 = ¥0.01；绝对单价上游无端点）
+    assert.equal(m.cost.input, m.cost.output)
+    assert.ok(m.cost.input > 0, `${id} cost 应为正（倍率相对值）`)
+  }
+  // 倍率高的模型 cost 更高（glm-5.4 2.48x > dsflash-high 0.11x）
+  assert.ok(cat["glm-5.4"].cost.input > cat["dsflash-high"].cost.input)
+})
+
+test("kimi 系模型带图（实时目录实锤）", () => {
+  const cat = catalogToProviderModels(FALLBACK_MODELS)
+  assert.equal(cat["kimi-k3"].attachment, true)
+  assert.equal(cat["kimi-k3.1-pro"].attachment, true)
+})
+
+test("mergeCatalog 用实时倍率/上下文/图片校准静态表", async () => {
+  const { mergeCatalog } = await import("../lib/catalog.mjs")
+  const live = new Map([
+    ["dsflash-high", { context: 1_000_000, output: 384_000, multiplier: 0.15, image: false, efforts: ["low", "high"] }],
+    ["kimi-k3", { context: 1_100_000, output: 128_000, multiplier: 2, image: true }],
+  ])
+  const merged = mergeCatalog(live)
+  const flash = merged.find((m) => m.id === "dsflash-high")
+  assert.equal(flash.multiplier, 0.15) // 实时倍率覆盖静态
+  assert.deepEqual(flash.efforts, ["low", "high"])
+  const kimi = merged.find((m) => m.id === "kimi-k3")
+  assert.equal(kimi.context, 1_100_000)
+  // 实时目录里没有的模型原样保留
+  const dspro = merged.find((m) => m.id === "dspro-high")
+  assert.equal(dspro.multiplier, 0.5)
+})
+
+test("fetchModelCatalog 缓存命中不发请求", async () => {
+  const { fetchModelCatalog, clearMultiplierCache } = await import("../lib/catalog.mjs")
+  clearMultiplierCache()
+  const calls = []
+  const fakeFetch = async (url, init) => {
+    calls.push(url)
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({ data: [
+        { id: "dsflash-high", context_window: 1_000_000, max_output_tokens: 384_000,
+          input: ["text"], presentation: { visible: true, usageMultiplier: 0.11 } },
+        { id: "hidden-model", presentation: { visible: false, usageMultiplier: 9 } },
+      ] }),
+    }
+  }
+  const origFetch = globalThis.fetch
+  globalThis.fetch = fakeFetch
+  try {
+    const r1 = await fetchModelCatalog("jwt", { cache: new Map() })
+    assert.equal(r1.ok, true)
+    assert.equal(r1.byId.size, 1) // 隐藏模型不进表
+    assert.equal(r1.byId.get("dsflash-high").multiplier, 0.11)
+    // TTL 内命中缓存（注入同一个 cache map）
+    const shared = new Map()
+    await fetchModelCatalog("jwt", { cache: shared })
+    const n = calls.length
+    await fetchModelCatalog("jwt", { cache: shared })
+    assert.equal(calls.length, n) // 没有新请求
+  } finally {
+    globalThis.fetch = origFetch
   }
 })
 
