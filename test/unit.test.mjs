@@ -7,7 +7,6 @@ import { photonToUsage } from "../lib/quota.mjs"
 import { headersFor, toUpstreamBody, translateStreamLine, translateFullResponse, describeUpstreamError, DONE } from "../lib/upstream.mjs"
 
 // ---- 构造测试用 JWT（形状合法，签名随便）----
-// 注：makeJwt 的 payload 需含 identity.userId/orgId（query-events 上报要用）。
 function makeJwt(payload) {
   const b64u = (o) => Buffer.from(JSON.stringify(o)).toString("base64url")
   const header = b64u({ alg: "RS256", typ: "JWT" })
@@ -35,12 +34,16 @@ test("catalogToProviderModels 每条模型重指 api.id 到 sigma 端点", () =>
     assert.equal(m.api.id, id)
     assert.equal(m.api.url, SIGMA_CHAT_URL)
     assert.ok(m.limit.context >= 1_000_000, `${id} 上下文应 >= 1M`)
-    // cost = 光子倍率的相对值（1 光子 = ¥0.01；绝对单价上游无端点）
-    assert.equal(m.cost.input, m.cost.output)
-    assert.ok(m.cost.input > 0, `${id} cost 应为正（倍率相对值）`)
   }
-  // 倍率高的模型 cost 更高（glm-5.4 2.48x > dsflash-high 0.11x）
-  assert.ok(cat["glm-5.4"].cost.input > cat["dsflash-high"].cost.input)
+})
+
+// magpie 把 cost 读作 USD/百万 token 的真实单价——光子倍率不是单价，绝不能
+// 塞进 cost（registry 审查实锤，0.2.2 起 cost 置 0；倍率走目录 description）。
+test("cost 不填单价（倍率≠USD 价，magpie 会当真钱展示）", () => {
+  const cat = catalogToProviderModels(FALLBACK_MODELS)
+  for (const [id, m] of Object.entries(cat)) {
+    assert.ok(!m.cost, `${id} 不应带 cost 字段`)
+  }
 })
 
 test("kimi 系模型带图（实时目录实锤）", () => {
@@ -114,7 +117,7 @@ test("catalogToProviderModels 保留 base 展开的用户配置", () => {
 })
 
 // ---- 每日任务：真实 claimTask 签名（registry 审查实锤：参数错位会把 taskKey
-// 传进 JWT 槽，请求变成 Cookie: brmToken=web + {"taskKey":{}}）----
+// 传进 JWT 槽，请求变成 Cookie: 匿名 + {"taskKey":{}}）----
 test("runDailyCheckin 默认 claim 以 (jwt, taskKey, opts) 调 claimTask——fetch stub 断言 Cookie 与 body", async () => {
   const { runDailyCheckin } = await import("../lib/daily-task.mjs")
   const calls = []
@@ -124,7 +127,7 @@ test("runDailyCheckin 默认 claim 以 (jwt, taskKey, opts) 调 claimTask——f
     if (String(url).includes("/claim")) {
       return { ok: true, status: 200, json: async () => ({ code: 0 }) }
     }
-    // tasks 列表：一个未领取任务，claim 后翻成 0 → 事件上报（也会被记录）
+    // tasks 列表：一个未领取任务（claim 后不重拉列表，status 翻转只影响下次签到）
     if (String(url).includes("/tasks")) {
       return {
         ok: true,
@@ -133,9 +136,7 @@ test("runDailyCheckin 默认 claim 以 (jwt, taskKey, opts) 调 claimTask——f
           code: 0,
           data: {
             taskDate: "2026-12-16",
-            list: calls.some((c) => String(c.init?.body || "").includes("bohrium_science_space_web"))
-              ? [{ id: 1, taskKey: "bohrium_science_space_web", publisher: "bohrium-user-community", titleZh: "Web 端", status: 0, rewardAmount: 500 }]
-              : [{ id: 1, taskKey: "bohrium_science_space_web", publisher: "bohrium-user-community", titleZh: "Web 端", status: -1, rewardAmount: 500 }],
+            list: [{ id: 1, taskKey: "bohrium_science_space_web", publisher: "bohrium-user-community", titleZh: "Web 端", status: -1, rewardAmount: 500 }],
           },
         }),
       }
@@ -143,8 +144,8 @@ test("runDailyCheckin 默认 claim 以 (jwt, taskKey, opts) 调 claimTask——f
     return { ok: false, status: 404, json: async () => ({}) }
   }
   try {
-    const r = await runDailyCheckin(goodJwt, { wait: async () => {}, sendEvent: async () => ({ ok: true }) })
-    assert.equal(r.outcome, "done")
+    const r = await runDailyCheckin(goodJwt)
+    assert.equal(r.outcome, "claimed")
     // 关键断言：claim 请求的 Cookie 里是真 JWT，body 里 taskKey 是任务键
     const claim = calls.find((c) => String(c.init?.body || "").includes("taskKey"))
     assert.ok(claim, "应发出 claim 请求")
@@ -152,6 +153,9 @@ test("runDailyCheckin 默认 claim 以 (jwt, taskKey, opts) 调 claimTask——f
     const body = JSON.parse(claim.init.body)
     assert.equal(body.taskKey, "bohrium_science_space_web")
     assert.equal(body.publisher, "bohrium-user-community")
+    // 红线：除 tasks 列表和 claim 外不应有其他请求（无事件上报/轮询）
+    const urls = new Set(calls.map((c) => c.url.split("?")[0]))
+    assert.ok([...urls].every((u) => u.endsWith("/api/plaza/tasks") || u.endsWith("/api/plaza/tasks/claim")), `意外请求：${[...urls].join(", ")}`)
   } finally {
     globalThis.fetch = origFetch
   }

@@ -32,12 +32,11 @@ Bohrium bills in **photons**, its own compute-credit unit (a monthly pool plus a
 - Request/response: standard OpenAI chat completions; thinking lives in `reasoning_content` (the plugin also writes it to `reasoning` for magpie)
 - Streaming: SSE; upstream heartbeats are `: heartbeat` comment lines (the plugin skips them per SSE semantics, they never reach the message stream)
 - Errors: 401 `{"code":401,"error":{"message":"unauthenticated"}}`; 429 `{"allowed":false,"tier":"free","reason":"model_not_allowed",...}`
-- Live model catalog: `GET /bohrapi/v1/sigma-search/api/v1/scix/llm/models?tag=shrimp-brain-v2` (same JWT auth; `presentation.usageMultiplier` is the photon multiplier)
-- Task completion events: `POST https://sb-cloud.dp.tech/api/v1/query-events` (Bearer brmToken; body carries userId/orgId/queryId/eventKey/task_key) — lights up the web / paper-reading / academic-writing / app tasks; the desktop-client task is not accepted
+- Live model catalog: `GET /bohrapi/v1/sigma-search/api/v1/scix/llm/models?tag=shrimp-brain-v2` (same JWT auth; `presentation.usageMultiplier` is the photon multiplier, shown in the model description)
 
 ## Daily tasks
 
-The plugin's check-in hook claims your daily tasks on the Bohrium community hub (`club.bohrium.com/#/daily`), then reports completion events through sb-cloud's `query-events` channel: the web / paper-reading / academic-writing / app tasks light up within seconds and their photon rewards post immediately — **no model calls, no photon cost** (live-verified 2026-12-16). The desktop-client task's event endpoint is not accepted upstream; it verifies after a real chat in the Bohrium desktop app — the plugin reports this honestly instead of faking it.
+The plugin's check-in hook claims your available daily tasks on the Bohrium community hub (`club.bohrium.com/#/daily`) — nothing more. Completion is decided by Bohrium's servers after real product use (a chat on the web app, a paper read in the reader, a document in the writing studio, etc.); the plugin does not and cannot fake that — it only claims tasks and reports the real status the server returns. Photon rewards post automatically once a task actually completes.
 
 ## Install
 

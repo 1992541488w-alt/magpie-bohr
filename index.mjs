@@ -311,9 +311,9 @@ function makeBohr() {
         return photonToUsage(q.data, id)
       },
 
-      // 每日任务（club.bohrium.com/#/daily）：领取全部可领任务，并用 sb-cloud 的
-      // query-events 通道上报完成事件（web/文献/写作/App 四项可点亮，零模型调用；
-      // client 任务事件接口不收，需桌面端真实使用——如实汇报）。
+      // 每日任务（club.bohrium.com/#/daily）：领取全部可领任务，完成判定在
+      // 服务端（产品端真实使用才翻转状态）——插件只 claim、不代报完成，
+      // 如实汇报真实进度。
       async checkin(getAuth, { signal } = {}) {
         const auth = await getAuth()
         const jwt = jwtOf(auth)

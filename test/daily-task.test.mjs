@@ -1,8 +1,9 @@
-// 每日任务客户端单测（注入 list/claim/sendEvent/wait，不发网络请求）。
+// 每日任务客户端单测（注入 list/claim，不发网络请求）。
+// 红线（registry 审查实锤）：checkin 只发 GET /api/plaza/tasks 和
+// POST /api/plaza/tasks/claim 两种请求——不代报完成、不伪造活跃事件。
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { runDailyCheckin } from "../lib/daily-task.mjs"
-import { EVENT_TASK_KEYS } from "../lib/query-events.mjs"
+import { runDailyCheckin, TASKS_URL, CLAIM_URL } from "../lib/daily-task.mjs"
 
 const TASKS = {
   taskDate: "2026-12-16",
@@ -14,76 +15,69 @@ const TASKS = {
   ],
 }
 
-// 可点亮的任务在事件上报后翻转为 1；client 永远保持 0。
 // claim 签名与真实 claimTask 一致：(jwt, taskKey, opts)。
-function makeHarness({ eventWorks = true, eventFails = [], finalStatus = null } = {}) {
+function makeHarness() {
   const state = { list: structuredClone(TASKS) }
-  const calls = { claim: [], event: [] }
+  const calls = { claim: [] }
   const deps = {
     list: async () => ({ ok: true, data: structuredClone(state.list) }),
-    claim: async (_jwt, taskKey) => {
-      calls.claim.push(taskKey)
+    claim: async (_jwt, taskKey, opts) => {
+      calls.claim.push({ taskKey, opts })
       const t = state.list.list.find((x) => x.taskKey === taskKey)
       if (t && t.status === -1) t.status = 0
       return { ok: true }
     },
-    sendEvent: async (_jwt, taskKey) => {
-      calls.event.push(taskKey)
-      if (!eventWorks || eventFails.includes(taskKey)) return { ok: false, reason: "rejected", msg: "not supported" }
-      const t = state.list.list.find((x) => x.taskKey === taskKey)
-      if (t) t.status = 1
-      return { ok: true }
-    },
-    wait: async () => {}, // 测试不等 5 秒
   }
   return { deps, calls, state }
 }
 
-test("领任务后逐项上报事件，可点亮项全完成并报奖励", async () => {
+test("领全部可领任务，claimed 分支不报 credit（奖励在完成后入账）", async () => {
   const h = makeHarness()
   const r = await runDailyCheckin("jwt", h.deps)
-  assert.equal(r.outcome, "done")
-  // web(500)+client(2000 不点亮)+literature(1000)+writing(1000) —— client 未完成不计入奖励
-  assert.equal(r.credit, 2500)
-  assert.deepEqual(h.calls.claim.sort(), ["bohrium_academic_writing", "bohrium_literature_reading", "bohrium_science_space_client", "bohrium_science_space_web"])
-  // client 不发事件（接口不认）
-  assert.ok(!h.calls.event.includes("bohrium_science_space_client"))
-  assert.equal(h.calls.event.length, 3)
-  assert.ok(r.message.includes("3/4"))
-  assert.ok(r.message.includes("2500 光子"))
-  assert.ok(r.message.includes("客户端任务需在玻尔桌面端"))
+  assert.equal(r.outcome, "claimed")
+  assert.equal(r.credit, undefined, "claimed 分支不应报 credit")
+  assert.deepEqual(h.calls.claim.map((c) => c.taskKey).sort(), [
+    "bohrium_academic_writing",
+    "bohrium_literature_reading",
+    "bohrium_science_space_client",
+    "bohrium_science_space_web",
+  ])
+  assert.ok(r.message.includes("4/4"))
+  assert.ok(r.message.includes("发放"))
 })
 
-test("无可领任务且全完成时只读汇报", async () => {
+test("无可领任务且全完成时只读汇报已入账奖励", async () => {
   const all = { taskDate: "2026-12-16", list: TASKS.list.map((t) => ({ ...t, status: 1 })) }
   const r = await runDailyCheckin("jwt", { list: async () => ({ ok: true, data: all }) })
   assert.equal(r.outcome, "done")
   assert.equal(r.credit, 4500)
   assert.ok(r.message.includes("4/4"))
+  assert.ok(r.message.includes("4500 光子"))
 })
 
 // credit 语义（registry 审查意见）：claim 本身不发光子，claimed（还有没领完的）
 // 分支不得报 credit——magpie 把 credit 当"本次签到所得"。
-test("claimed 分支不报 credit（奖励只在完成后入账）", async () => {
-  // client 未被点亮且 claim 失败留尾巴 → outcome=claimed
+test("部分领取失败时如实列出且仍不报 credit", async () => {
   const h = makeHarness()
   h.deps.claim = async (_jwt, taskKey) => {
-    if (taskKey === "bohrium_science_space_client") return { ok: false, reason: "claim-rejected" }
+    if (taskKey === "bohrium_science_space_client") return { ok: false, reason: "claim-rejected", msg: "already claimed" }
     const t = h.state.list.list.find((x) => x.taskKey === taskKey)
     if (t && t.status === -1) t.status = 0
     return { ok: true }
   }
   const r = await runDailyCheckin("jwt", h.deps)
   assert.equal(r.outcome, "claimed")
-  assert.equal(r.credit, undefined, "claimed 分支不应报 credit")
-  assert.ok(r.message.includes("未领取 1 项"))
+  assert.equal(r.credit, undefined)
+  assert.ok(r.message.includes("客户端"))
+  assert.ok(r.message.includes("already claimed"))
 })
 
-test("事件上报失败时如实列出", async () => {
-  const h = makeHarness({ eventFails: ["bohrium_literature_reading"] })
+test("全部领取失败报 failed", async () => {
+  const h = makeHarness()
+  h.deps.claim = async () => ({ ok: false, reason: "claim-rejected", msg: "denied" })
   const r = await runDailyCheckin("jwt", h.deps)
-  assert.ok(r.message.includes("事件上报失败 1 项"))
-  assert.ok(r.message.includes("文献阅读"))
+  assert.equal(r.outcome, "failed")
+  assert.ok(r.message.includes("denied"))
 })
 
 test("jwt 失效报 failed + 提示重新登录", async () => {
@@ -116,18 +110,39 @@ test("非本 publisher 的任务被过滤", async () => {
       seen.push(taskKey)
       return { ok: true }
     },
-    sendEvent: async () => ({ ok: true }),
-    wait: async () => {},
   })
   assert.ok(!seen.includes("other"))
 })
 
-test("EVENT_TASK_KEYS 不含 client（事件接口不认）", () => {
-  assert.ok(!EVENT_TASK_KEYS.includes("bohrium_science_space_client"))
-  assert.deepEqual([...EVENT_TASK_KEYS].sort(), [
-    "bohrium_academic_writing",
-    "bohrium_literature_reading",
-    "bohrium_science_space_app",
-    "bohrium_science_space_web",
-  ])
+// registry 审查红线测试：真实网络路径下，checkin 只允许发 tasks 列表和 claim
+// 两种请求——任何其他 URL（事件上报、轮询）都算伪造活跃，直接挂掉。
+test("真实网络路径：checkin 只发 GET /tasks 与 POST /tasks/claim", async () => {
+  const seen = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url)
+    seen.push(`${init.method || "GET"} ${u}`)
+    if (u === TASKS_URL) {
+      return new Response(JSON.stringify({ code: 0, data: structuredClone(TASKS) }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }
+    if (u === CLAIM_URL) {
+      return new Response(JSON.stringify({ code: 0 }), { status: 200, headers: { "content-type": "application/json" } })
+    }
+    return new Response("forbidden by test", { status: 599 })
+  }
+  try {
+    const r = await runDailyCheckin("jwt")
+    assert.equal(r.outcome, "claimed")
+  } finally {
+    globalThis.fetch = realFetch
+  }
+  assert.deepEqual(
+    seen.map((s) => s.replace(/\?.*$/, "")),
+    ["GET https://club.bohrium.com/api/plaza/tasks", ...TASKS.list.map(() => "POST https://club.bohrium.com/api/plaza/tasks/claim")],
+  )
+  // claim body 带 publisher + taskKey
+  // （上面只记了 URL；请求体契约由 unit.test.mjs 的真 claimTask fetch-stub 覆盖）
 })
