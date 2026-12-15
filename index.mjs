@@ -131,7 +131,10 @@ function makeBohr() {
       cfg.provider[PROVIDER] ??= {
         name: "Bohrium SciX",
         npm: "@ai-sdk/openai-compatible",
-        api: "https://www.bohrium.com/bohrapi/v1/sigma-search/api/v1/scix/llm", // 兜底；真实请求在 fetch 里定型
+        // 不给 api 兜底 URL：Sigma 的 /models 需要 tag 参数且要鉴权，宿主按 OpenAI
+        // 兼容约定自动拉 <api>/models 必 401/400，会在 provider 页写 listError
+        // （"couldn't get its vendor's list"，GUI 显示报错）。真实请求全部在
+        // loader.fetch 里定型（baseURL 由 loader 给），目录由 provider.models 钩子给。
         models: catalogToProviderModels(FALLBACK_MODELS),
       }
     },
