@@ -28,7 +28,7 @@ brmToken 是 180 天有效的 RS256 JWT（登录后种在 `.bohrium.com` 域）�
 - 上游端点：`POST https://www.bohrium.com/bohrapi/v1/sigma-search/api/v1/scix/llm/chat/completions?tag=shrimp-brain-v2`
 - 鉴权：`Authorization: Bearer <brmToken>` + `X-Bohrium-Platform: web`（AccessKey 在此端点 401，只适用于 `open.bohrium.com/openapi/v1/*` 公开通道）
 - 请求/响应：标准 OpenAI chat completions；思考内容在 `reasoning_content`（插件双写为 `reasoning` 供 magpie 读取）
-- 流式：SSE，`x-sigma-sse-heartbeat` 心跳头
+- 流式：SSE；上游的心跳是 `: heartbeat` 注释行（插件按 SSE 语义跳过，不进消息流）
 - 错误：401 `{"code":401,"error":{"message":"unauthenticated"}}`；429 `{"allowed":false,"tier":"free","reason":"model_not_allowed",...}`
 
 ## 每日任务
@@ -44,7 +44,7 @@ magpie plugin login bohr
 
 ## 免责声明
 
-本插件面向个人科研助手场景，调用的是用户自己账号的模型通道，与 Bohrium/DP Technology 无 affiliation。协议来自对桌面客户端的静态逆向与真机验证，上游随时可能变更。
+本插件面向个人科研助手场景，调用的是用户自己账号在玻尔平台（Bohrium，DP Technology 官方产品）上的模型通道——玻尔是自有账号体系、自有计费单位（光子）与官方桌面客户端的第一方科研平台，非第三方中转。本插件与 Bohrium/DP Technology 无 affiliation；协议来自对桌面客户端的静态逆向与真机验证，上游随时可能变更。
 
 ## License
 

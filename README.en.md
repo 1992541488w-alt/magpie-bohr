@@ -28,7 +28,7 @@ Bohrium bills in **photons**, its own compute-credit unit (a monthly pool plus a
 - Upstream endpoint: `POST https://www.bohrium.com/bohrapi/v1/sigma-search/api/v1/scix/llm/chat/completions?tag=shrimp-brain-v2`
 - Auth: `Authorization: Bearer <brmToken>` + `X-Bohrium-Platform: web` (an AccessKey gets 401 here; it only works on the separate `open.bohrium.com/openapi/v1/*` public channel)
 - Request/response: standard OpenAI chat completions; thinking lives in `reasoning_content` (the plugin also writes it to `reasoning` for magpie)
-- Streaming: SSE with an `x-sigma-sse-heartbeat` heartbeat header
+- Streaming: SSE; upstream heartbeats are `: heartbeat` comment lines (the plugin skips them per SSE semantics, they never reach the message stream)
 - Errors: 401 `{"code":401,"error":{"message":"unauthenticated"}}`; 429 `{"allowed":false,"tier":"free","reason":"model_not_allowed",...}`
 
 ## Daily tasks
@@ -44,7 +44,7 @@ magpie plugin login bohr
 
 ## Disclaimer
 
-This plugin is for personal research-assistant use and calls the model channel of your own Bohrium account. It is not affiliated with Bohrium / DP Technology. The protocol comes from static analysis of the desktop client and live verification, and may change upstream at any time.
+This plugin is for personal research-assistant use and calls the model channel of your own account on Bohrium (DP Technology's first-party product) — a first-party research platform with its own account system, its own billing unit (photons) and an official desktop client, not a third-party relay. The plugin is not affiliated with Bohrium / DP Technology. The protocol comes from static analysis of the desktop client and live verification, and may change upstream at any time.
 
 ## License
 
