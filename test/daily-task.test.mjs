@@ -15,12 +15,13 @@ const TASKS = {
 }
 
 // 可点亮的任务在事件上报后翻转为 1；client 永远保持 0。
+// claim 签名与真实 claimTask 一致：(jwt, taskKey, opts)。
 function makeHarness({ eventWorks = true, eventFails = [], finalStatus = null } = {}) {
   const state = { list: structuredClone(TASKS) }
   const calls = { claim: [], event: [] }
   const deps = {
     list: async () => ({ ok: true, data: structuredClone(state.list) }),
-    claim: async (taskKey) => {
+    claim: async (_jwt, taskKey) => {
       calls.claim.push(taskKey)
       const t = state.list.list.find((x) => x.taskKey === taskKey)
       if (t && t.status === -1) t.status = 0
@@ -61,6 +62,23 @@ test("无可领任务且全完成时只读汇报", async () => {
   assert.ok(r.message.includes("4/4"))
 })
 
+// credit 语义（registry 审查意见）：claim 本身不发光子，claimed（还有没领完的）
+// 分支不得报 credit——magpie 把 credit 当"本次签到所得"。
+test("claimed 分支不报 credit（奖励只在完成后入账）", async () => {
+  // client 未被点亮且 claim 失败留尾巴 → outcome=claimed
+  const h = makeHarness()
+  h.deps.claim = async (_jwt, taskKey) => {
+    if (taskKey === "bohrium_science_space_client") return { ok: false, reason: "claim-rejected" }
+    const t = h.state.list.list.find((x) => x.taskKey === taskKey)
+    if (t && t.status === -1) t.status = 0
+    return { ok: true }
+  }
+  const r = await runDailyCheckin("jwt", h.deps)
+  assert.equal(r.outcome, "claimed")
+  assert.equal(r.credit, undefined, "claimed 分支不应报 credit")
+  assert.ok(r.message.includes("未领取 1 项"))
+})
+
 test("事件上报失败时如实列出", async () => {
   const h = makeHarness({ eventFails: ["bohrium_literature_reading"] })
   const r = await runDailyCheckin("jwt", h.deps)
@@ -94,7 +112,7 @@ test("非本 publisher 的任务被过滤", async () => {
   const seen = []
   await runDailyCheckin("jwt", {
     list: async () => ({ ok: true, data: mixed }),
-    claim: async (taskKey) => {
+    claim: async (_jwt, taskKey) => {
       seen.push(taskKey)
       return { ok: true }
     },

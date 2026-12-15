@@ -7,6 +7,7 @@ import { photonToUsage } from "../lib/quota.mjs"
 import { headersFor, toUpstreamBody, translateStreamLine, translateFullResponse, describeUpstreamError, DONE } from "../lib/upstream.mjs"
 
 // ---- 构造测试用 JWT（形状合法，签名随便）----
+// 注：makeJwt 的 payload 需含 identity.userId/orgId（query-events 上报要用）。
 function makeJwt(payload) {
   const b64u = (o) => Buffer.from(JSON.stringify(o)).toString("base64url")
   const header = b64u({ alg: "RS256", typ: "JWT" })
@@ -112,6 +113,50 @@ test("catalogToProviderModels 保留 base 展开的用户配置", () => {
   assert.equal(cat["dsflash-high"].name, "DeepSeek V4.1 Flash")
 })
 
+// ---- 每日任务：真实 claimTask 签名（registry 审查实锤：参数错位会把 taskKey
+// 传进 JWT 槽，请求变成 Cookie: brmToken=web + {"taskKey":{}}）----
+test("runDailyCheckin 默认 claim 以 (jwt, taskKey, opts) 调 claimTask——fetch stub 断言 Cookie 与 body", async () => {
+  const { runDailyCheckin } = await import("../lib/daily-task.mjs")
+  const calls = []
+  const origFetch = globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init })
+    if (String(url).includes("/claim")) {
+      return { ok: true, status: 200, json: async () => ({ code: 0 }) }
+    }
+    // tasks 列表：一个未领取任务，claim 后翻成 0 → 事件上报（也会被记录）
+    if (String(url).includes("/tasks")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          code: 0,
+          data: {
+            taskDate: "2026-12-16",
+            list: calls.some((c) => String(c.init?.body || "").includes("bohrium_science_space_web"))
+              ? [{ id: 1, taskKey: "bohrium_science_space_web", publisher: "bohrium-user-community", titleZh: "Web 端", status: 0, rewardAmount: 500 }]
+              : [{ id: 1, taskKey: "bohrium_science_space_web", publisher: "bohrium-user-community", titleZh: "Web 端", status: -1, rewardAmount: 500 }],
+          },
+        }),
+      }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  try {
+    const r = await runDailyCheckin(goodJwt, { wait: async () => {}, sendEvent: async () => ({ ok: true }) })
+    assert.equal(r.outcome, "done")
+    // 关键断言：claim 请求的 Cookie 里是真 JWT，body 里 taskKey 是任务键
+    const claim = calls.find((c) => String(c.init?.body || "").includes("taskKey"))
+    assert.ok(claim, "应发出 claim 请求")
+    assert.ok(claim.init.headers.Cookie.includes(`brmToken=${goodJwt}`), `Cookie 应带真 JWT，实际：${claim.init.headers.Cookie.slice(0, 80)}`)
+    const body = JSON.parse(claim.init.body)
+    assert.equal(body.taskKey, "bohrium_science_space_web")
+    assert.equal(body.publisher, "bohrium-user-community")
+  } finally {
+    globalThis.fetch = origFetch
+  }
+})
+
 // ---- jwtIdentity ----
 test("jwtIdentity 抽取 userId/exp，过期判定正确", () => {
   const id = jwtIdentity(goodJwt)
@@ -196,17 +241,20 @@ test("toUpstreamBody 剥 magpie 私有字段", () => {
 test("translateStreamLine reasoning_content 双写 reasoning", () => {
   const line = 'data: {"choices":[{"index":0,"delta":{"reasoning_content":"思"},"finish_reason":null}],"model":"dsflash-high"}'
   const out = translateStreamLine(line)
-  assert.ok(out.includes('"reasoning":"思"'))
-  assert.ok(out.includes('"reasoning_content":"思"'))
+  assert.ok(out.out.includes('"reasoning":"思"'))
+  assert.ok(out.out.includes('"reasoning_content":"思"'))
+  assert.equal(out.done, undefined)
 })
 
 test("translateStreamLine 透传普通 content 与 DONE", () => {
   const line = 'data: {"choices":[{"index":0,"delta":{"content":"好"},"finish_reason":null}]}'
   const out = translateStreamLine(line)
-  assert.ok(out.startsWith("data: "))
-  assert.ok(!out.includes('"reasoning"'))
-  assert.equal(translateStreamLine("data: [DONE]"), DONE + "\n")
-  assert.equal(translateStreamLine(": heartbeat"), null)
+  assert.ok(out.out.startsWith("data: "))
+  assert.ok(!out.out.includes('"reasoning"'))
+  const done = translateStreamLine("data: [DONE]")
+  assert.equal(done.out, DONE + "\n")
+  assert.equal(done.done, true) // 包装器据此刻断：上游已发 [DONE]，不再补
+  assert.equal(translateStreamLine(": heartbeat").out, null)
 })
 
 test("translateFullResponse 非流式 reasoning 双写", () => {
@@ -223,4 +271,49 @@ test("describeUpstreamError 归一化 401/429", () => {
   assert.ok(e429.includes("429"))
   const garbage = describeUpstreamError(500, "<html>oops")
   assert.ok(garbage.includes("500"))
+})
+
+// ---- SSE 流包装器（双 DONE 回归：registry 审查实锤）----
+function sseStreamFrom(lines) {
+  const enc = new TextEncoder()
+  return new ReadableStream({
+    start(c) {
+      for (const l of lines) c.enqueue(enc.encode(l))
+      c.close()
+    },
+  })
+}
+
+async function collectStream(stream) {
+  const text = await new Response(stream).text()
+  return text
+}
+
+test("translateSseStream 上游带 [DONE] 时只发一个 DONE", async () => {
+  const { _internal } = await import("../index.mjs")
+  const upstream = sseStreamFrom([
+    'data: {"choices":[{"index":0,"delta":{"content":"你好"}}]}\n\n',
+    "data: [DONE]\n\n",
+  ])
+  const text = await collectStream(_internal.translateSseStream(upstream))
+  const n = (text.match(/data: \[DONE\]/g) || []).length
+  assert.equal(n, 1, `应只有 1 个 [DONE]，实际 ${n}：${JSON.stringify(text)}`)
+})
+
+test("translateSseStream 上游断流未发 [DONE] 时补发一个", async () => {
+  const { _internal } = await import("../index.mjs")
+  const upstream = sseStreamFrom([
+    'data: {"choices":[{"index":0,"delta":{"content":"你好"}}]}\n\n',
+  ])
+  const text = await collectStream(_internal.translateSseStream(upstream))
+  const n = (text.match(/data: \[DONE\]/g) || []).length
+  assert.equal(n, 1, `应补发恰好 1 个 [DONE]，实际 ${n}`)
+})
+
+test("translateSseStream [DONE] 后残留行不重复发 DONE", async () => {
+  const { _internal } = await import("../index.mjs")
+  // 上游把 [DONE] 和残行放在同一 chunk、或 DONE 后还有空行——都只算一次
+  const upstream = sseStreamFrom(["data: [DONE]\n\n", "\n"])
+  const text = await collectStream(_internal.translateSseStream(upstream))
+  assert.equal((text.match(/data: \[DONE\]/g) || []).length, 1)
 })

@@ -28,7 +28,7 @@ import { runDailyCheckin, DAILY_PAGE_URL } from "./lib/daily-task.mjs"
 const PROVIDER = "bohr"
 
 const DESKTOP_GUIDE =
-  "将自动读取本机「玻尔·科学空间」桌面端的登录态。" +
+  "将自动读取本机「玻尔·科学空间」桌面端（Windows / macOS）的登录态。" +
   "未安装桌面端？请先到 bohrium.com 下载安装并登录，或改用「浏览器登录」方式。"
 
 const BROWSER_GUIDE =
@@ -39,10 +39,12 @@ const PASTE_GUIDE =
   "获取方法：登录 bohrium.com → F12 → Network → 任意请求 → Request Headers → Cookie 行。"
 
 // SSE 流翻译管道：Sigma 的标准 OpenAI chunk 流逐行改写（reasoning_content 双写）。
+// 上游发的 [DONE] 原样透传；只有上游没发 [DONE] 就断流时才补发一个（防双 DONE）。
 function translateSseStream(stream) {
   const dec = new TextDecoder()
   const enc = new TextEncoder()
   let buf = ""
+  let sawDone = false
   const reader = stream.getReader()
   return new ReadableStream({
     async pull(controller) {
@@ -51,18 +53,20 @@ function translateSseStream(stream) {
         if (nl >= 0) {
           const line = buf.slice(0, nl).replace(/\r$/, "")
           buf = buf.slice(nl + 1)
-          const out = translateStreamLine(line)
+          const { out, done } = translateStreamLine(line)
+          if (done) sawDone = true
           if (out) controller.enqueue(enc.encode(out))
           continue
         }
         const { done, value } = await reader.read()
         if (done) {
           if (buf.trim()) {
-            const out = translateStreamLine(buf.replace(/\r$/, ""))
+            const { out, done: isDone } = translateStreamLine(buf.replace(/\r$/, ""))
+            if (isDone) sawDone = true
             if (out) controller.enqueue(enc.encode(out))
             buf = ""
           }
-          controller.enqueue(enc.encode(DONE))
+          if (!sawDone) controller.enqueue(enc.encode(DONE))
           controller.close()
           return
         }
@@ -153,7 +157,7 @@ function makeBohr() {
                     type: "failed",
                     error:
                       found.reason === "not-installed"
-                        ? "未找到玻尔·科学空间桌面端数据（%LOCALAPPDATA%\\com.bohrium.scix）。请安装并登录后重试，或改用「浏览器登录」方式"
+                        ? "未找到玻尔·科学空间桌面端数据（Windows: %LOCALAPPDATA%\\com.bohrium.scix；macOS: ~/Library/Application Support/com.bohrium.scix）。请安装并登录后重试，或改用「浏览器登录」方式"
                         : found.reason === "expired"
                           ? "桌面端的 brmToken 已过期，请打开桌面端重新登录后重试"
                           : found.reason === "not-signed-in"

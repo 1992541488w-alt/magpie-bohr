@@ -4,6 +4,8 @@
 
 - **每日任务自动完成**：签到钩子在领取任务后，用 sb-cloud 的 `query-events` 通道上报完成事件——Web 端 / 文献阅读 / 学术写作 / App 端四项在数秒内点亮，奖励即时入账，**全程零模型调用、零光子消耗**（2026-12-16 真机验证 +3000 光子）。客户端任务的事件接口不被上游接受，需在玻尔桌面端新建对话后自动核验——如实汇报，不伪造。
 - **模型倍率实时匹配**：目录从 Sigma models 端点拉取 `presentation.usageMultiplier`（10 分钟缓存、失败回落静态快照），并校准上下文 / 输出上限 / 图片输入 / 推理档位；`cost` 字段现在反映倍率的相对值（1 光子 = ¥0.01 口径，绝对单价上游无端点）。顺带修正：kimi-k3 与 kimi-k3.1-pro 实际支持图片输入。
+- **修复（registry 审查反馈）**：签到 claim 调用参数错位（taskKey 传进了 JWT 槽，任何有未领任务的任务中心都会失败）——修正为 `(jwt, taskKey, opts)` 并补真 `claimTask` 请求形状测试；`claimed` 分支不再报 `credit`（领取本身不发光子）；流式回复在上游已发 `[DONE]` 时不再补第二个。
+- **桌面端自动读取支持 macOS**：按 Tauri app_data_dir 惯例尝试 `~/Library/Application Support/com.bohrium.scix`（Windows 路径不变）；本地登录页 `/submit` 校验 `Origin` 同源（防浏览器其它页面跨源 POST）。
 
 ## 0.1.1（2026-12-16）
 
