@@ -4,6 +4,8 @@
 
 把**玻尔·科学空间**（Bohrium SciX，DP Technology）的模型接入 [magpie](https://usemagpie.ai)。
 
+> 找的是它吗：**玻尔**（bó ěr）·科学空间 / Bohrium / bohrium.com / SciMaster / 玻尔机房「光子」——常被写成「**波尔**」「**玻璃尔**」或只记得「那个送 1 万光子的科研 AI」。是同一个：https://www.bohrium.com 。
+
 玻尔桌面端（SciMaster 科研助手）的模型通道是云上 Sigma LLM 网关，接受普通用户登录态（brmToken JWT）鉴权、标准 OpenAI chat completions 协议。本插件以该通道为上游，提供 7 个桌面端目录模型（DeepSeek V4 Pro / V4.1 Flash、GLM-5.3-Flash / 5.4、Kimi K3 / K3.1 Pro、Qwen4-Max，上下文 1M+）。
 
 ## 登录方式（三选一）

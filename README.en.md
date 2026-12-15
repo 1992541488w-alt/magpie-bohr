@@ -4,6 +4,8 @@ English | [中文](README.md)
 
 Connect **Bohrium SciX** (玻尔·科学空间, DP Technology) research models to [magpie](https://usemagpie.ai) as a provider plugin.
 
+> Looking for: **Bohrium** / 玻尔·科学空间 / bohrium.com / SciMaster / the "photon" compute credits — sometimes mistyped as "波尔" (a common Chinese homophone) or searched as "bohr", "boru", "Bohrium SciX desktop". Same thing: https://www.bohrium.com .
+
 The Bohrium desktop app (SciMaster research assistant) calls its models through a cloud-side **Sigma LLM gateway** that accepts a normal user login token (brmToken JWT) with the standard OpenAI chat completions protocol. This plugin uses that gateway as its upstream and serves the 7 models from the desktop catalog (DeepSeek V4 Pro / V4.1 Flash, GLM-5.3-Flash / 5.4, Kimi K3 / K3.1 Pro, Qwen4-Max — 1M+ context).
 
 ## Sign-in (pick one)
