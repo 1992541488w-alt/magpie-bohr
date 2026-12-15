@@ -1,0 +1,50 @@
+{
+  "name": "magpie-bohr",
+  "version": "0.1.0",
+  "description": "OpenCode provider plugin: Bohrium SciX (玻尔·科学空间) models for magpie — DeepSeek/GLM/Kimi/Qwen research models via the Sigma LLM gateway with browser-captured login JWT, photon balance reporting",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "lib",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "magpie",
+    "magpie-plugin",
+    "bohrium",
+    "scix",
+    "scimaster",
+    "deepseek",
+    "auth",
+    "provider"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "Apache-2.0",
+  "author": "aqiu817",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aqiu817/magpie-bohr.git"
+  },
+  "homepage": "https://github.com/aqiu817/magpie-bohr#readme",
+  "bugs": "https://github.com/aqiu817/magpie-bohr/issues",
+  "magpie": {
+    "name": "Bohrium SciX",
+    "icon": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2228%22%20height%3D%2228%22%20rx%3D%227%22%20fill%3D%22%230f1b3d%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%20fill%3D%22none%22%20stroke%3D%22%236ea8fe%22%20stroke-width%3D%222%22%2F%3E%3Cellipse%20cx%3D%2216%22%20cy%3D%2216%22%20rx%3D%229%22%20ry%3D%224%22%20fill%3D%22none%22%20stroke%3D%22%236ea8fe%22%20stroke-width%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%222.5%22%20fill%3D%22%23ffd66e%22%2F%3E%3C%2Fsvg%3E",
+    "maxConcurrency": 1,
+    "summary": {
+      "en": "Use Bohrium SciX (玻尔·科学空间, DP Technology) research models in magpie: DeepSeek V4/GLM-5/Kimi K3/Qwen4 via the Sigma LLM gateway with your Bohrium account login (browser sign-in flow or auto-read from the desktop app). Photon balance is shown in usage.",
+      "zh": "把玻尔·科学空间（DP 技术，SciMaster 背后的模型通道）接入 magpie：DeepSeek V4 / GLM-5 / Kimi K3 / Qwen4 走 Sigma LLM 网关，用玻尔账号登录态鉴权——支持浏览器登录回流、桌面端自动读取、粘贴 JWT 三种方式；用量页显示光子余额。"
+    }
+  }
+}
