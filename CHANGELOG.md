@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1（2026-12-16）
+
+- README 加常见误搜提示（玻尔常被写成「波尔」），补 Bohrium/SciMaster/光子等搜索关键词
+- package.json：description 与 keywords 扩充（bohrium-scix / photon / dp-technology / ai-for-science）；无代码变化
+
 ## 0.1.0（2026-12-15）
 
 首发。
