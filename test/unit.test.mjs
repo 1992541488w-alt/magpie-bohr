@@ -52,6 +52,25 @@ test("kimi 系模型带图（实时目录实锤）", () => {
   assert.equal(cat["kimi-k3.1-pro"].attachment, true)
 })
 
+test("qwen4-max 带图，且实时推理档位映射为 variants", () => {
+  const cat = catalogToProviderModels(FALLBACK_MODELS)
+  assert.equal(cat["qwen4-max"].attachment, true)
+  assert.deepEqual(cat["qwen4-max"].modalities.input, ["text", "image"])
+  for (const [id, m] of Object.entries(cat)) {
+    assert.equal(m.reasoning, true, `${id} 应启用推理`)
+    assert.deepEqual(Object.keys(m.variants), ["low", "high", "max"], `${id} 应暴露三档推理`)
+    assert.deepEqual(m.variants.high, { reasoningEffort: "high" })
+  }
+})
+
+test("用户自定义 variants 优先于内置档位", () => {
+  const cat = catalogToProviderModels(FALLBACK_MODELS, {
+    "dspro-high": { variants: { low: { reasoningEffort: "low" } } },
+  })
+  assert.deepEqual(Object.keys(cat["dspro-high"].variants), ["low"])
+  assert.deepEqual(Object.keys(cat["dsflash-high"].variants), ["low", "high", "max"])
+})
+
 test("mergeCatalog 用实时倍率/上下文/图片校准静态表", async () => {
   const { mergeCatalog } = await import("../lib/catalog.mjs")
   const live = new Map([
@@ -275,6 +294,15 @@ test("describeUpstreamError 归一化 401/429", () => {
   assert.ok(e429.includes("429"))
   const garbage = describeUpstreamError(500, "<html>oops")
   assert.ok(garbage.includes("500"))
+})
+
+test("describeUpstreamError 对 execution context 400 给出明确上游限制提示", () => {
+  const msg = describeUpstreamError(
+    400,
+    '{"error":{"message":"invalid request: execution context is required"}}',
+  )
+  assert.ok(msg.includes("桌面端执行上下文"))
+  assert.ok(msg.includes("换登录方式无效"))
 })
 
 // ---- SSE 流包装器（双 DONE 回归：registry 审查实锤）----

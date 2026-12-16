@@ -25,6 +25,11 @@ brmToken 是 180 天有效的 RS256 JWT（登录后种在 `.bohrium.com` 域）�
 - 数据源：`platform-gateway.dp.tech/platform-gateway/v1/benefits/quota/info`（登录态鉴权）
 - 2026-12-15 实测：Sigma 桌面通道的模型调用未扣光子（公测期口径，随时可能变化）；插件不假设免费，429 会原样透传。
 
+## 已知上游限制（2026-12-16 起）
+
+- 上游开始要求玻尔桌面端生成的执行上下文（`x-scix-execution`）：直接调用 Sigma 端点返回 `400 invalid request: execution context is required`。换登录方式、重新粘贴 brmToken 或伪造该请求头都不能解决，需等待上游放开或插件接入可用的官方通道。见 [issue #5](https://github.com/aqiu817/magpie-bohr/issues/5)。
+- 上一条「模型调用未扣光子」仅为 2026-12-15 的历史观察，不代表当前行为。
+
 ## 协议事实（逆向实锤）
 
 - 上游端点：`POST https://www.bohrium.com/bohrapi/v1/sigma-search/api/v1/scix/llm/chat/completions?tag=shrimp-brain-v2`
