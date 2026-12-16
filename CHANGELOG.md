@@ -2,12 +2,12 @@
 
 ## 未发布
 
+- **解除 execution context 400 阻断**：按桌面端 Sigma 协议为每次 chat 请求生成 `x-scix-execution`（base64url 的无签名 JSON 信封：`scenario:"local_agent"`、按账号稳定 `storeId`、每次唯一 `callId`/`runId`/`sessionId`、`purpose:"agent"`，`callId` 为上游幂等键不得复用），并携带 `x-scix-runtime: scix_local` 与 W3C `traceparent`；不再发送 `X-Bohrium-Platform: web` 占位头与自定义 UA。2026-12-16 用真实登录态真机验证：`dsflash-high` 非流式返回 HTTP 200 / `pong`。
 - **模型列表实时目录状态修正**：`provider.models` 仅在实时目录拉取失败/未登录而回退静态表时附加 `fellBack` 标记；此前即使实时目录成功也恒标记，导致宿主误报目录不是实时值。
 - **推理档位真正可选**：把实时目录（及静态表）的 `efforts` 映射为 `variants`（low / high / max → `reasoningEffort`），此前只设 `reasoning: true`，宿主看不到档位。保留用户自定义 `variants`。
 - **静态兜底表补齐**：7 个模型补 `efforts`；`qwen4-max` 补图片输入能力（与实时目录对齐）。
 - **非流式响应头**：删除 fetch 已解压的 `content-encoding` / `content-length`，避免宿主按 gzip 二次解码失败；SSE 解码器在 EOF flush 残留字节。
 - **浏览器登录成功响应竞态**：等本地 `/submit` 响应发送完成再 `finish` 关闭连接，避免成功响应被 `closeAllConnections` 截断。
-- **上游 400 提示**：`execution context is required` 给出明确说明（上游限制直连；换登录方式无效）。
 
 ## 0.2.3（2026-12-16）
 
