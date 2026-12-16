@@ -5,10 +5,13 @@
 - **模型列表实时目录状态修正**：`provider.models` 仅在实时目录拉取失败/未登录而回退静态表时附加 `fellBack` 标记；此前即使实时目录成功也恒标记，导致宿主误报目录不是实时值。
 - **推理档位真正可选**：把实时目录（及静态表）的 `efforts` 映射为 `variants`（low / high / max → `reasoningEffort`），此前只设 `reasoning: true`，宿主看不到档位。保留用户自定义 `variants`。
 - **静态兜底表补齐**：7 个模型补 `efforts`；`qwen4-max` 补图片输入能力（与实时目录对齐）。
-- **粘贴登录缺 prompts**（cherry-pick PR #4）：`api` 登录方式声明 `prompts.key`，宿主才会把输入传进 `authorize`。
 - **非流式响应头**：删除 fetch 已解压的 `content-encoding` / `content-length`，避免宿主按 gzip 二次解码失败；SSE 解码器在 EOF flush 残留字节。
 - **浏览器登录成功响应竞态**：等本地 `/submit` 响应发送完成再 `finish` 关闭连接，避免成功响应被 `closeAllConnections` 截断。
 - **上游 400 提示**：`execution context is required` 给出明确说明（上游限制直连；换登录方式无效）。
+
+## 0.2.3（2026-12-16）
+
+- **修复粘贴登录恒失败（社区 PR #4，LINKKDON）**：`type: "api"` 登录方式只声明了 `placeholder` 没声明 `prompts`——magpie 只把 prompts 里声明过的字段传进 `authorize(inputs)`，导致 inputs 恒为空、无论粘贴什么都报「没有找到 brmToken」。修复=声明 `prompts: [{type: "text", key: "key"}]`（authorize 逻辑不变），并补两个离线测试（prompts.key 必须声明、空 inputs/非 JWT 在联网前失败）。Docker 部署（桌面端读取/浏览器回流不可用）此前只有这条登录路，影响面大。感谢 LINKKDON 精准定位与修复。
 
 ## 0.2.2（2026-12-16）
 
@@ -43,5 +46,7 @@
 - 7 个模型：dspro-high / dsflash-high / glm-5.3f / glm-5.4 / kimi-k3 / kimi-k3.1-pro / qwen4-max（1M 上下文）
 - 三种登录方式：桌面端自动读取（.cookies → localStorage LevelDB 兜底）、浏览器登录回流（本地说明页 + DevTools Cookie 粘贴）、粘贴 brmToken/Cookie
 - `reasoning_content` → `reasoning` 双写（流式/非流式）
+- 用量页显示光子余额（月度池 + 赠送池合成窗口）
+- 错误透传：401 标账号、429 故障转移，错误消息归一化为可读中文
 - 每日任务签到钩子（`auth.checkin`）：领取玻尔用户社区任务中心的可领任务并汇报进度（完成判定在服务端，插件不伪造）
 - TextDecoder stream:true 防 UTF-8 多字节 chunk 截断
