@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3（2026-12-16）
+
+- **修复粘贴登录恒失败（社区 PR #4，LINKKDON）**：`type: "api"` 登录方式只声明了 `placeholder` 没声明 `prompts`——magpie 只把 prompts 里声明过的字段传进 `authorize(inputs)`，导致 inputs 恒为空、无论粘贴什么都报「没有找到 brmToken」。修复=声明 `prompts: [{type: "text", key: "key"}]`（authorize 逻辑不变），并补两个离线测试（prompts.key 必须声明、空 inputs/非 JWT 在联网前失败）。Docker 部署（桌面端读取/浏览器回流不可用）此前只有这条登录路，影响面大。感谢 LINKKDON 精准定位与修复。
+
 ## 0.2.2（2026-12-16）
 
 - **撤销每日任务的事件上报（registry 审查反馈）**：0.2.0 曾通过 sb-cloud 的 `query-events` 通道替未发生的使用上报活跃事件来「点亮」任务、即时领取奖励——这属于伪造活跃，不该做。0.2.2 起完全移除该通道（`lib/query-events.mjs` 删除、5 秒轮询删除），签到回退为 0.1.x 行为：只领取可领任务 + 如实汇报服务端返回的真实状态，完成判定在服务端。新增红线测试：checkin 除 `GET /api/plaza/tasks` 与 `POST /api/plaza/tasks/claim` 外不发任何请求。
