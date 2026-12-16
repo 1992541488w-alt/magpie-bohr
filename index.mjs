@@ -243,6 +243,16 @@ function makeBohr() {
           type: "api",
           label: "粘贴 brmToken / Cookie（兜底）",
           placeholder: "brmToken=eyJ…（或整行 Cookie 头）",
+          // magpie 只会把 prompts 里声明过的字段放进 inputs。没有 prompts 时 authorize 收到的是空对象，
+          // 粘贴登录必然报「没有找到 brmToken」（与粘贴的内容无关）。
+          prompts: [
+            {
+              type: "text",
+              key: "key",
+              message: "粘贴 brmToken / Cookie（兜底）",
+              placeholder: "brmToken=eyJ…（或整行 Cookie 头）",
+            },
+          ],
           async authorize(inputs = {}) {
             const jwt = parsePastedJwt(inputs?.key)
             if (!jwt) {

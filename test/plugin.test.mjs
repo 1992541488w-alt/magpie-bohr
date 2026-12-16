@@ -109,3 +109,20 @@ test("translateSseStream 处理跨 chunk 截断（UTF-8 多字节 + 行切分）
   assert.ok(all.includes("量子纠缠是一种物理现象"))
   assert.ok(all.includes("[DONE]"))
 })
+
+test("粘贴登录方式声明 prompts.key（宿主只把声明过的字段放进 inputs）", async () => {
+  const plugin = await BohrPlugin()
+  const paste = plugin.auth.methods.find((m) => m.type === "api")
+  assert.ok(Array.isArray(paste.prompts), "api 登录方式必须声明 prompts，否则 authorize 收到空 inputs")
+  assert.ok(paste.prompts.some((p) => p.key === "key" && p.type === "text"))
+})
+
+test("粘贴登录：空 inputs / 非 JWT 都在联网前失败", async () => {
+  const plugin = await BohrPlugin()
+  const paste = plugin.auth.methods.find((m) => m.type === "api")
+  for (const inputs of [{}, undefined, { key: "" }, { key: "garbage" }]) {
+    const r = await paste.authorize(inputs)
+    assert.equal(r.type, "failed")
+    assert.ok(r.error.includes("没有找到 brmToken"))
+  }
+})
